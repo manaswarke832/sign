@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src blob:">
+  <title>SignGuard AI · Signature verification</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./script.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="pen" viewBox="0 0 24 24"><path d="m4 20 2-10 8-4 4 4-4 8-10 2Zm0 0 6-6m4-8 2-3 5 5-3 2"/><circle cx="11.5" cy="12.5" r="1.7"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3 9 9 0 1 0 21 14Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="verify" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m4-3 3 3 5-6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 .8 6M12 7v5l3 2"/></symbol>
+  <symbol id="metrics" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm0-9h18"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13M6 10l6 6 6-6M4 16v5h16v-5"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+  <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></symbol>
+</svg>
+<noscript>Turn on JavaScript to use SignGuard.</noscript>
+<button id="theme" class="square" aria-label="Switch theme" title="Switch theme"><svg><use href="#moon"/></svg></button>
+<div id="entry">
+  <header class="brand"><span><svg><use href="#pen"/></svg></span>SignGuard <em>AI</em></header>
+  <main class="welcome">
+    <section class="hero">
+      <canvas id="illustration" width="1120" height="880" aria-hidden="true"></canvas>
+      <div><h1>Signature verification</h1>
+      <p>Train on your own samples and check a signature against every enrolled writer.</p></div>
+    </section>
+    <section class="signin">
+      <div class="formbody">
+        <h2 id="formtitle">Welcome back</h2>
+        <p id="formintro">Sign in to your workspace on this browser.</p>
+        <div class="switch"><button id="sign" aria-pressed="true">Sign in</button><button id="join" aria-pressed="false">Create profile</button></div>
+        <form id="access">
+          <label for="username">Username</label>
+          <div class="field"><svg><use href="#user"/></svg><input id="username" autocomplete="username" required minlength="3" maxlength="36" placeholder="Your username" spellcheck="false"></div>
+          <label for="password">Password</label>
+          <div class="field"><svg><use href="#lock"/></svg><input type="password" id="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Enter password"><button type="button" class="icon" id="reveal" aria-label="Show password"><svg><use href="#eye"/></svg></button></div>
+          <div id="authMessage" role="alert"></div>
+          <button class="primary wide" id="submitAuth"><span>Sign in</span><svg><use href="#arrow"/></svg></button>
+        </form>
+        <div class="or">or</div>
+        <button class="wide" id="demo"><svg><use href="#flask"/></svg>Try a sample dataset</button>
+        <p class="fine"><svg><use href="#lock"/></svg>Images stay on your device.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="workspace" hidden>
+  <aside>
+    <div class="brand"><span><svg><use href="#pen"/></svg></span>SignGuard <em>AI</em></div>
+    <nav id="nav" aria-label="Workspace"></nav>
+    <section class="who"><span id="avatar"></span><div><strong id="ident"></strong><small id="role"></small></div><button class="icon" title="Sign out" aria-label="Sign out" id="exit"><svg><use href="#logout"/></svg></button></section>
+  </aside>
+  <main class="work">
+    <div class="topline"><span class="status" id="mode"></span></div>
+    <div id="notice" role="status"></div>
+    <section id="page"></section>
+  </main>
+</div>
+<dialog id="confirmBox"><form method="dialog"><h2 id="confirmTitle"></h2><p id="confirmText"></p><div class="actions"><button value="cancel">Cancel</button><button value="yes" class="primary" id="yes">Continue</button></div></form></dialog>
+</body>
+</html>
