@@ -414,7 +414,7 @@ async function samples(){
   return out;
 }
 // A passphrase unlocks only this browser's private workspace. No server authentication.
-let db,active=null,profile=null,mode="sign",current="",trainingJob=null,jobSerial=0,query=null,previewURL="",manifest=null;
+let active=null,profile=null,mode="sign",current="",trainingJob=null,jobSerial=0,query=null,previewURL="",manifest=null;
 const enc=new TextEncoder(),dec=new TextDecoder();
 const randomBytes=n=>crypto.getRandomValues(new Uint8Array(n));
 async function keyFor(password,salt){
@@ -429,24 +429,70 @@ async function seal(key,value){
 async function unseal(key,record){
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:record.iv},key,record.bytes)));
 }
-async function store(action,id,value){
-  if(!db)db=await new Promise((ok,no)=>{
-    const req=indexedDB.open("signguard.local.1",1);
-    req.onupgradeneeded=()=>req.result.createObjectStore("vault");
-    req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);
-  });
+// A login connection can close while the training worker is still busy.
+// Keep each connection only for one operation, including the commit.
+function openVault(){
   return new Promise((ok,no)=>{
-    const tx=db.transaction("vault",action==="get"?"readonly":"readwrite"),vault=tx.objectStore("vault");
-    const op=action==="get"?vault.get(id):vault[action](value,id);
-    tx.oncomplete=()=>ok(op.result);tx.onabort=()=>no(tx.error);
+    const req=indexedDB.open("signguard.local.1",1);
+    let blocked=false;
+    req.onblocked=()=>{
+      blocked=true;
+      no(Error("Close other SignGuard tabs and try again."));
+    };
+    req.onupgradeneeded=()=>{
+      if(blocked){req.transaction.abort();return}
+      if(!req.result.objectStoreNames.contains("vault"))req.result.createObjectStore("vault");
+    };
+    req.onerror=()=>no(req.error);
+    req.onsuccess=()=>{
+      const connection=req.result;
+      if(blocked){connection.close();return}
+      connection.onversionchange=()=>connection.close();
+      ok(connection);
+    };
   });
+}
+function vaultTransaction(connection,action,id,value,owner){
+  return new Promise((ok,no)=>{
+    const tx=connection.transaction("vault",action==="get"?"readonly":"readwrite");
+    const vault=tx.objectStore("vault");
+    let op,reason;
+    tx.oncomplete=()=>ok(op.result);
+    tx.onabort=()=>no(reason||tx.error||new DOMException("Storage transaction aborted.","AbortError"));
+    if(!owner){
+      op=action==="get"?vault.get(id):vault[action](value,id);
+      return;
+    }
+    // Never write an orphaned model or replace another profile after site data was reset.
+    const check=vault.get(owner.name);
+    check.onsuccess=()=>{
+      try{
+        const salt=check.result?.salt;
+        if(active!==owner||!salt||salt.length!==owner.salt.length||!owner.salt.every((v,i)=>v===salt[i])){
+          throw Error("The local profile changed or was removed. Export a backup before signing in again.");
+        }
+        op=vault.put(value,id);
+      }catch(err){reason=err;tx.abort()}
+    };
+  });
+}
+async function store(action,id,value,owner){
+  for(let attempt=0;attempt<2;attempt++){
+    let connection;
+    try{
+      connection=await openVault();
+      return await vaultTransaction(connection,action,id,value,owner);
+    }catch(err){
+      if(attempt>0||!["InvalidStateError","AbortError","UnknownError"].includes(err?.name))throw err;
+    }finally{connection?.close()}
+  }
 }
 async function savePart(part,data){
   const user=active;
   if(!user.demo){
     const packed=await seal(user.key,data);
     if(active!==user)return;
-    await store("put",user.name+":"+part,packed);
+    await store("put",user.name+":"+part,packed,user);
   }
   if(active===user)profile[part]=data;
 }
@@ -479,7 +525,7 @@ async function access(event){
       const row=await store("get",name+":"+part);
       if(row)saved[part]=await unseal(key,row);
     }
-    enter({name,key,demo:false},saved);
+    enter({name,key,salt,demo:false},saved);
   }catch(err){msg.textContent="Could not open browser storage. Enable site data and try again. "+err.message}
   finally{for(const id of controls)$(id).disabled=false}
 }
@@ -598,11 +644,36 @@ async function startJob(rows){
   async function done(model){
     if(serial!==jobSerial)return;
     trainingJob?.terminate?.();$("stop").disabled=true;
-    update("Saving trained model",100);
+    trainingJob={};
     model.created=Date.now();
-    try{await savePart("model",model)}catch(e){failure("Could not save the model. Check browser storage. "+e.message);return}
-    trainingJob=null;lockJob(false);go("verify");
-    if(!active.demo)note("Training complete. "+model.stats.writers+" writers enrolled. Review test results in Performance.","success");
+    const warn=event=>{event.preventDefault();event.returnValue=true};
+    if(!active.demo)window.addEventListener("beforeunload",warn);
+    async function saveTrainedModel(){
+      if(serial!==jobSerial)return;
+      $("dataAlert").replaceChildren();$("backupArea").replaceChildren();
+      $("job").hidden=false;update("Saving trained model",100);
+      try{await savePart("model",model)}
+      catch(e){
+        $("job").hidden=true;
+        const detail=e?.name==="QuotaExceededError"?"Free some disk space without clearing site data.":e?.message||"Browser storage is unavailable.";
+        $("dataAlert").innerHTML='<div class="error">Training finished, but the model was not saved. '+escapeHTML(detail)+'</div>'+
+          '<p>Keep this tab open. Retry saving or export the new model as a password-protected backup.</p>'+
+          '<div class="actions">'+button("retrySave","Retry save","","primary")+button("rescueModel","Export backup","download")+button("discardPending","Discard unsaved model","","danger")+'</div>';
+        on("retrySave",saveTrainedModel);
+        on("rescueModel",()=>{backupForm(false,model);$("phrase").focus()});
+        on("discardPending",async()=>{
+          if(!await ask("Discard unsaved model?","This will discard the newly trained model from this tab. Previously saved data will stay unchanged.","Discard"))return;
+          window.removeEventListener("beforeunload",warn);
+          $("backupArea").replaceChildren();trainingJob=null;lockJob(false);
+          $("dataAlert").innerHTML='<div class="info">Unsaved model discarded.</div>';
+        });
+        return;
+      }
+      window.removeEventListener("beforeunload",warn);
+      trainingJob=null;lockJob(false);go("verify");
+      if(!active.demo)note("Training complete. "+model.stats.writers+" writers enrolled. Review test results in Performance.","success");
+    }
+    await saveTrainedModel();
   }
   try{
     if(typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined"){
@@ -617,7 +688,7 @@ async function startJob(rows){
     worker.postMessage(rows);
   }catch(e){failure(e.message)}
 }
-function backupForm(read){
+function backupForm(read,modelToExport=profile.model){
   const file=$("backup").files[0];
   $("backupArea").innerHTML='<label for="phrase">'+(read?"Backup password":"Choose a backup password")+'</label><div class="actions"><input id="phrase" type="password" autocomplete="new-password" placeholder="At least 8 characters" maxlength="128">'+button("backupGo",read?"Unlock and import":"Save backup","","primary")+'</div><p id="backupNote" role="status"></p>';
   on("backupGo",async()=>{
@@ -639,7 +710,7 @@ function backupForm(read){
       }else{
         const salt=randomBytes(16),key=await keyFor(pass,salt);
         if(active!==user)return;
-        const sealed=await seal(key,profile.model);
+        const sealed=await seal(key,modelToExport);
         download(new Blob(["SG01",salt,sealed.iv,sealed.bytes]),"SignGuard.sgmodel");
         if($("backupArea"))$("backupArea").innerHTML='<p>Keep the backup and password safe. You need both to restore the model.</p>';
       }
